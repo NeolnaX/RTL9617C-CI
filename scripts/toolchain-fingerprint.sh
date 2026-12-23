@@ -32,8 +32,11 @@ else
   exit 1
 fi
 
-FPRINT="${GCCV}-${BINV}-${LIBC}-${BUILDER}-${TREE_HASH}"
-echo "gcc=${GCCV} binutils=${BINV} libc=${LIBC} build_version=${BUILDER} tree=${TREE_HASH}"
+DWARVES="0"
+grep -q '^CONFIG_DWARVES=y' .config && DWARVES="1"
+
+FPRINT="${GCCV}-${BINV}-${LIBC}-${BUILDER}-d${DWARVES}-${TREE_HASH}"
+echo "gcc=${GCCV} binutils=${BINV} libc=${LIBC} build_version=${BUILDER} dwarves=${DWARVES} tree=${TREE_HASH}"
 echo "fingerprint=${FPRINT}"
 
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
