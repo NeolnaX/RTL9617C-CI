@@ -1,0 +1,8 @@
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
+openwrt/
+workdir/
+bin/
+dl/

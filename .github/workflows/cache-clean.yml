@@ -1,0 +1,43 @@
+name: Clean Old Actions Caches
+
+on:
+  schedule:
+    # 每月 1 日凌晨 04:00（北京时间 / UTC 前一日 20:00）清理过期缓存，防止 10 GB 配额耗尽
+    - cron: '0 20 1 * *'
+  workflow_dispatch:
+    inputs:
+      keep_count:
+        description: '保留最近使用的缓存条数（0 = 全部清空）'
+        required: true
+        default: '2'
+        type: string
+
+permissions:
+  actions: write
+
+jobs:
+  clean:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 清理过期 Actions 缓存
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEP: ${{ github.event.inputs.keep_count || '2' }}
+        run: |
+          set -euo pipefail
+          echo "当前缓存列表："
+          gh cache list --limit 100 || true
+
+          IDS="$(gh api "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100" \
+            --jq ".actions_caches | sort_by(.last_accessed_at) | reverse | .[${KEEP}:] | .[].id")"
+
+          if [ -z "$IDS" ]; then
+            echo "✅ 无需清理"
+            exit 0
+          fi
+
+          for id in $IDS; do
+            echo "删除缓存 ID: ${id}"
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${id}" || true
+          done
+          echo "✅ 缓存清理完成"

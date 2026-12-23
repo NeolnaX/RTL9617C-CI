@@ -1,0 +1,344 @@
+name: RTL9617C ImmortalWrt Cloud Build
+
+on:
+  schedule:
+    # 每周日凌晨 03:00（北京时间 / UTC 周六 19:00）自动编译全系列 10 款机型并发布 Release
+    - cron: '0 19 * * 6'
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: '编译机型（all = 全部 10 款 RTL9617C 机型）'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - youhua_pt1500_h01_2p5g
+          - youhua_pt1500_h10_2p5g
+          - youhua_pt1570_h10_cu_2p5g
+          - youhua_pt1570_h10_ct_2p5g
+          - youhua_pt1570_r10_4ge
+          - tianyi_tyfza1_2p5g
+          - tianyi_tyfza1_4ge
+          - tianyi_tyfza1_2p5g_asic
+          - tianyi_tyfza1_4ge_asic
+          - tianyi_tyfca1_2p5g
+      upstream_ref:
+        description: '上游 crysister/rtl9617c-immortalwrt 分支或标签'
+        required: false
+        default: 'master'
+        type: string
+      maofan_ref:
+        description: 'MaoFan 主题仓库分支或标签'
+        required: false
+        default: 'main'
+        type: string
+      rtl9617c_pon:
+        description: 'RTL9617C 组件：PON 光口与认证控制'
+        required: false
+        default: true
+        type: boolean
+      rtl9617c_pe:
+        description: 'RTL9617C 组件：PE 双核硬件加速'
+        required: false
+        default: true
+        type: boolean
+      rtl9617c_qos_v2:
+        description: 'RTL9617C 组件：QoS v2 智能硬件流控'
+        required: false
+        default: true
+        type: boolean
+      rtl9617c_iptv_v2:
+        description: 'RTL9617C 组件：IPTV v2 多播/单播融合套件'
+        required: false
+        default: true
+        type: boolean
+      rtl9617c_status_temp:
+        description: 'RTL9617C 组件：首页温度小挂件'
+        required: false
+        default: true
+        type: boolean
+      rtl9617c_fxs:
+        description: 'RTL9617C 组件：FXS 电话口/H.248（仅带电话口机型生效）'
+        required: false
+        default: true
+        type: boolean
+      rtl9617c_fttr:
+        description: 'RTL9617C 组件：FTTR 主从光猫套件（仅 TYFZA1 生效）'
+        required: false
+        default: true
+        type: boolean
+      rtl9617c_multiwan:
+        description: 'RTL9617C 组件：多宽带业务总控（可选）'
+        required: false
+        default: false
+        type: boolean
+      extra_packages:
+        description: '额外编译的软件包（空格或逗号分隔，如 luci-app-ttyd）'
+        required: false
+        default: ''
+        type: string
+      reuse_toolchain:
+        description: '复用工具链缓存（命中可省 20~40 分钟）'
+        required: false
+        default: true
+        type: boolean
+      upload_release:
+        description: '编译完成后发布 GitHub Release'
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: rtl9617c-build-${{ github.event.inputs.profile || 'all' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  OPENWRT_DIR: /workdir/openwrt
+  PROFILE: ${{ github.event.inputs.profile || 'all' }}
+  UPSTREAM_REF: ${{ github.event.inputs.upstream_ref || 'master' }}
+  MAOFAN_REF: ${{ github.event.inputs.maofan_ref || 'main' }}
+  OPT_RTL9617C_PON: ${{ github.event_name == 'workflow_dispatch' && inputs.rtl9617c_pon || github.event_name != 'workflow_dispatch' }}
+  OPT_RTL9617C_PE: ${{ github.event_name == 'workflow_dispatch' && inputs.rtl9617c_pe || github.event_name != 'workflow_dispatch' }}
+  OPT_RTL9617C_QOS_V2: ${{ github.event_name == 'workflow_dispatch' && inputs.rtl9617c_qos_v2 || github.event_name != 'workflow_dispatch' }}
+  OPT_RTL9617C_IPTV_V2: ${{ github.event_name == 'workflow_dispatch' && inputs.rtl9617c_iptv_v2 || github.event_name != 'workflow_dispatch' }}
+  OPT_RTL9617C_STATUS_TEMP: ${{ github.event_name == 'workflow_dispatch' && inputs.rtl9617c_status_temp || github.event_name != 'workflow_dispatch' }}
+  OPT_RTL9617C_FXS: ${{ github.event_name == 'workflow_dispatch' && inputs.rtl9617c_fxs || github.event_name != 'workflow_dispatch' }}
+  OPT_RTL9617C_FTTR: ${{ github.event_name == 'workflow_dispatch' && inputs.rtl9617c_fttr || github.event_name != 'workflow_dispatch' }}
+  OPT_RTL9617C_MULTIWAN: ${{ github.event_name == 'workflow_dispatch' && inputs.rtl9617c_multiwan }}
+  EXTRA_PACKAGES: ${{ github.event.inputs.extra_packages || '' }}
+  REUSE_TOOLCHAIN: ${{ github.event_name == 'workflow_dispatch' && inputs.reuse_toolchain || github.event_name != 'workflow_dispatch' }}
+  UPLOAD_RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_release || github.event_name != 'workflow_dispatch' }}
+  TZ: Asia/Shanghai
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+
+    steps:
+      - name: 检出云编译仓库
+        uses: actions/checkout@v4
+
+      - name: 准备 Ubuntu 24.04 编译环境
+        uses: ./.github/actions/build-env
+        with:
+          tz: ${{ env.TZ }}
+
+      - name: 拉取上游源码并注入 MaoFan 与 RTL9617C Feeds
+        env:
+          CI_ROOT: ${{ github.workspace }}
+        run: |
+          chmod +x scripts/*.sh
+          bash scripts/prepare-source.sh
+
+      - name: 合并配置并锁定目标机型
+        env:
+          CI_ROOT: ${{ github.workspace }}
+          OPTIONAL_PACKAGES_FILE: ${{ runner.temp }}/optional-packages.txt
+        run: |
+          bash scripts/apply-config.sh
+
+      - name: 校验关键包与可选包
+        env:
+          CI_ROOT: ${{ github.workspace }}
+          OPTIONAL_PACKAGES_FILE: ${{ runner.temp }}/optional-packages.txt
+        run: |
+          bash scripts/verify-packages.sh
+
+      - name: 计算工具链缓存指纹
+        id: tc
+        run: |
+          bash scripts/toolchain-fingerprint.sh "${OPENWRT_DIR}"
+
+      - name: 恢复工具链缓存
+        id: tc_cache
+        if: env.REUSE_TOOLCHAIN == 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            /workdir/openwrt/staging_dir/host
+            /workdir/openwrt/staging_dir/toolchain-*
+            /workdir/openwrt/build_dir/toolchain-*
+            /workdir/openwrt/build_dir/host
+          key: rtl9617c-tc-v1-${{ steps.tc.outputs.fingerprint }}
+
+      - name: 修正工具链缓存时间戳
+        if: env.REUSE_TOOLCHAIN == 'true' && steps.tc_cache.outputs.cache-matched-key != ''
+        run: |
+          cd "${OPENWRT_DIR}"
+          DIRS="staging_dir/host build_dir/host"
+          for d in staging_dir/toolchain-* build_dir/toolchain-*; do
+            [ -d "$d" ] && DIRS="$DIRS $d"
+          done
+
+          FUT="$(date -d 'now + 6 hours' '+%Y-%m-%d %H:%M:%S')"
+          find $DIRS -type f \
+            ! -path '*/stamp/*' ! -name '.built*' ! -name '.configured*' \
+            ! -name '.prepared*' ! -name '.installed*' \
+            -exec touch -h {} + 2>/dev/null || true
+
+          find $DIRS \( -path '*/stamp/*' -o -name '.built*' -o -name '.configured*' \
+               -o -name '.prepared*' -o -name '.installed*' \) \
+            -exec touch -h -d "$FUT" {} + 2>/dev/null || true
+
+          for f in staging_dir/.prepared staging_dir/host/.prepared; do
+            [ -e "$f" ] && touch -h -d "$FUT" "$f"
+          done
+          echo "✅ 工具链缓存戳记已推进至 ${FUT}"
+
+      - name: 计算 dl 下载缓存 key
+        id: dlkey
+        run: |
+          H="$(LC_ALL=C grep -vE '^[[:space:]]*#|^[[:space:]]*$' "${OPENWRT_DIR}/.config" \
+              | LC_ALL=C sort | md5sum | cut -c1-16)"
+          echo "hash=${H}" >> "$GITHUB_OUTPUT"
+          echo "dl cache key: rtl9617c-dl-${H}"
+
+      - name: 缓存源码下载目录 dl
+        uses: actions/cache@v5
+        with:
+          path: /workdir/openwrt/dl
+          key: rtl9617c-dl-${{ steps.dlkey.outputs.hash }}
+          restore-keys: |
+            rtl9617c-dl-
+
+      - name: 下载源码包
+        run: |
+          cd "${OPENWRT_DIR}"
+          make download -j8
+          # 仅清理 dl 顶层小于 1KB 的残缺下载包，避免误伤 dl/go-mod-cache
+          find dl -maxdepth 1 -type f -size -1024c -printf '%s\t%p\n' -exec rm -f {} + || true
+
+      - name: 编译固件
+        id: compile
+        run: |
+          cd "${OPENWRT_DIR}"
+          echo "开始编译（$(nproc) 线程），目标机型：${PROFILE}"
+          make -j"$(nproc)" || make -j1 || make -j1 V=s
+          echo "status=success" >> "$GITHUB_OUTPUT"
+
+      - name: 保存工具链缓存
+        if: >-
+          always() && env.REUSE_TOOLCHAIN == 'true'
+          && steps.tc.outcome == 'success'
+          && steps.tc.outputs.fingerprint != ''
+          && steps.tc_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            /workdir/openwrt/staging_dir/host
+            /workdir/openwrt/staging_dir/toolchain-*
+            /workdir/openwrt/build_dir/toolchain-*
+            /workdir/openwrt/build_dir/host
+          key: rtl9617c-tc-v1-${{ steps.tc.outputs.fingerprint }}
+
+      - name: 整理编译产物并生成 SHA256SUMS
+        id: organize
+        if: steps.compile.outputs.status == 'success'
+        run: |
+          OUT_DIR="${RUNNER_TEMP}/release-assets"
+          rm -rf "$OUT_DIR"
+          mkdir -p "$OUT_DIR"
+
+          TARGET_BIN="$(echo "${OPENWRT_DIR}"/bin/targets/taurus/*)"
+          if [ ! -d "$TARGET_BIN" ]; then
+            echo "::error::未找到固件输出目录: ${TARGET_BIN}"
+            exit 1
+          fi
+
+          # 拷贝固件镜像、清单、profiles.json 与 buildinfo（排除零散 packages 目录）
+          find "$TARGET_BIN" -maxdepth 1 -type f \
+            \( -name '*.itb' -o -name '*.manifest' -o -name 'profiles.json' -o -name '*.buildinfo' \) \
+            -exec cp -a {} "$OUT_DIR/" \;
+
+          if ! ls "$OUT_DIR"/*-sysupgrade.itb >/dev/null 2>&1; then
+            echo "::error::未找到任何 *-sysupgrade.itb 固件文件"
+            ls -la "$TARGET_BIN"
+            exit 1
+          fi
+
+          cd "$OUT_DIR"
+          sha256sum *.itb > SHA256SUMS.txt
+          ls -lh "$OUT_DIR"
+          cat SHA256SUMS.txt
+
+          TAG="rtl9617c-$(date +'%Y.%m.%d-%H%M')"
+          [ "$PROFILE" != "all" ] && TAG="${TAG}-${PROFILE}"
+          echo "out_dir=${OUT_DIR}" >> "$GITHUB_OUTPUT"
+          echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: 生成构建摘要与 Release 说明
+        id: notes
+        if: steps.organize.outcome == 'success'
+        run: |
+          # shellcheck disable=SC1090
+          source "${RUNNER_TEMP}/source-meta.env"
+          OUT_DIR="${{ steps.organize.outputs.out_dir }}"
+          NOTE_FILE="${RUNNER_TEMP}/release-notes.md"
+
+          {
+            echo "## Realtek RTL9617C (Taurus) ImmortalWrt 云编译固件"
+            echo ""
+            echo "- **触发方式**：\`${GITHUB_EVENT_NAME}\`"
+            echo "- **编译机型**：\`${PROFILE}\`"
+            echo "- **上游底座**：\`crysister/rtl9617c-immortalwrt@${UPSTREAM_REF}\` (\`${UPSTREAM_SHA}\` - ${UPSTREAM_SUBJECT})"
+            echo "- **内置主题**：**MaoFan（猫点饭）** \`v${MAOFAN_VER}\` (\`${MAOFAN_SHA}\`，首次开机默认启用)"
+            echo "- **RTL9617C 套件**：PON=\`${OPT_RTL9617C_PON}\` · PE=\`${OPT_RTL9617C_PE}\` · QoS v2=\`${OPT_RTL9617C_QOS_V2}\` · IPTV v2=\`${OPT_RTL9617C_IPTV_V2}\` · 温度挂件=\`${OPT_RTL9617C_STATUS_TEMP}\` · FXS=\`${OPT_RTL9617C_FXS}\` · FTTR=\`${OPT_RTL9617C_FTTR}\`"
+            echo "- **编译时间**：$(date +'%Y-%m-%d %H:%M:%S %Z')"
+            echo ""
+            echo "### 固件列表与 SHA256"
+            echo ""
+            echo "| 固件文件 | 大小 | SHA256 |"
+            echo "| --- | ---: | --- |"
+            while read -r sum fname; do
+              sz="$(du -h "${OUT_DIR}/${fname}" | awk '{print $1}')"
+              echo "| \`${fname}\` | ${sz} | \`${sum}\` |"
+            done < "${OUT_DIR}/SHA256SUMS.txt"
+            echo ""
+            echo "> 默认管理地址：\`http://192.168.1.1/\`（账号 \`root\`，空密码）。刷机请使用 \`*-squashfs-sysupgrade.itb\`。"
+          } > "$NOTE_FILE"
+
+          cat "$NOTE_FILE" >> "$GITHUB_STEP_SUMMARY"
+          echo "note_file=${NOTE_FILE}" >> "$GITHUB_OUTPUT"
+
+      - name: 上传构建 Artifact
+        if: steps.organize.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rtl9617c-firmware-${{ env.PROFILE }}-${{ github.run_number }}
+          path: ${{ steps.organize.outputs.out_dir }}
+          retention-days: 14
+
+      - name: 发布 GitHub Release
+        if: steps.organize.outcome == 'success' && env.UPLOAD_RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.organize.outputs.release_tag }}"
+          TITLE="RTL9617C ImmortalWrt (${PROFILE}) - $(date +'%Y-%m-%d')"
+          gh release create "$TAG" \
+            --title "$TITLE" \
+            --notes-file "${{ steps.notes.outputs.note_file }}" \
+            "${{ steps.organize.outputs.out_dir }}"/*
+
+      - name: 清理旧 Release（保留最新 6 个）
+        if: steps.organize.outcome == 'success' && env.UPLOAD_RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq 'sort_by(.createdAt) | reverse | .[6:] | .[].tagName' > /tmp/old-tags.txt
+          while IFS= read -r tag; do
+            [ -z "$tag" ] && continue
+            echo "删除旧 Release: ${tag}"
+            gh release delete "$tag" --yes --cleanup-tag || echo "::warning::删除 ${tag} 失败，已跳过"
+          done < /tmp/old-tags.txt
+
+      - name: 检查磁盘空间
+        if: always()
+        run: df -hT / /workdir

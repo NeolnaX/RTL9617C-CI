@@ -1,0 +1,44 @@
+# defconfig 后必须保持生效的关键包校验清单
+# 语法：
+#   pkg    -> 必须存在 CONFIG_PACKAGE_<pkg>=y
+#   !pkg   -> 必须未启用（防止冲突包混入）
+
+# LuCI 基础与中文
+luci
+uhttpd
+uhttpd-mod-ubus
+luci-mod-system
+luci-theme-bootstrap
+luci-i18n-base-zh-cn
+luci-i18n-firewall-zh-cn
+luci-i18n-package-manager-zh-cn
+
+# MaoFan（猫点饭）四件套
+maofan-data
+luci-app-maofan
+luci-theme-maofan
+maofan-stun
+
+# 核心网络与加速
+dnsmasq
+kmod-nf-flow
+kmod-nft-bridge
+kmod-nft-offload
+kmod-nft-tproxy
+kmod-sched-cake
+kmod-tcp-bbr
+kmod-wireguard
+wireguard-tools
+luci-proto-wireguard
+luci-app-upnp
+conntrack
+ethtool
+ip-full
+iperf3
+curl
+
+# 互斥保护（禁止同时启用冲突项）
+!luci-app-rtl9617c-qos
+!tyfza1-fttr-olt
+!rtl9617c-fxs-v90d
+!luci-app-rtl9617c-iptv-v2_WITH_RTP2HTTPD

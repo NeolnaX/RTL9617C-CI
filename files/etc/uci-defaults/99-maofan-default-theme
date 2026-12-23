@@ -1,0 +1,18 @@
+#!/bin/sh
+# 首次启动自动激活 MaoFan（猫点饭）主题、启用采集器并确保中国时区
+
+uci -q set luci.themes.Maofan='/luci-static/maofan'
+uci -q set luci.main.mediaurlbase='/luci-static/maofan'
+uci commit luci
+
+uci -q set system.@system[0].timezone='CST-8'
+uci -q set system.@system[0].zonename='Asia/Shanghai'
+uci commit system
+
+if [ -x /etc/init.d/maofan-collector ]; then
+	/etc/init.d/maofan-collector enable >/dev/null 2>&1 || true
+fi
+
+rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
+
+exit 0

@@ -1,0 +1,59 @@
+name: Prepare Build Environment
+description: 安装 RTL9617C ImmortalWrt（Linux 6.18 + Rust + LLVM）所需的 Ubuntu 24.04 编译环境并清理磁盘空间
+
+inputs:
+  tz:
+    description: Runner 时区
+    required: false
+    default: Asia/Shanghai
+
+runs:
+  using: composite
+  steps:
+    - name: 安装编译依赖与工具链
+      shell: bash
+      env:
+        DEBIAN_FRONTEND: noninteractive
+        TARGET_TZ: ${{ inputs.tz }}
+      run: |
+        set -euo pipefail
+        # Ubuntu 24.04 使用 deb822 格式的 ubuntu.sources，清理第三方源前必须保留它
+        sudo cp -a /etc/apt/sources.list.d/ubuntu.sources /tmp/ubuntu.sources.bak
+        sudo rm -rf /etc/apt/sources.list.d/* \
+          /usr/share/dotnet \
+          /usr/local/lib/android \
+          /opt/ghc \
+          /opt/hostedtoolcache/CodeQL
+        sudo cp -a /tmp/ubuntu.sources.bak /etc/apt/sources.list.d/ubuntu.sources
+        sudo docker image prune --all --force || true
+
+        sudo -E apt-get -qq update
+        sudo -E apt-get -qq install -y \
+          ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+          bzip2 ccache clang cmake cpio curl device-tree-compiler fastjar flex gawk gettext \
+          gcc-multilib g++-multilib git gperf haveged help2man intltool libc6-dev-i386 \
+          libelf-dev libfuse-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev \
+          libmpfr-dev libncurses5-dev libncursesw5-dev libpython3-dev libreadline-dev \
+          libssl-dev libtool lld llvm lrzsz mkisofs msmtp ninja-build p7zip p7zip-full patch \
+          pkgconf python3 python3-pyelftools python3-setuptools qemu-utils rsync scons \
+          squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto \
+          xxd zlib1g-dev libgnutls28-dev libjson-c-dev libyaml-dev
+
+        # rtl9617c-pon-control（Rust OMCI）与 openwrt-fttr 需要 cargo + aarch64-unknown-linux-musl
+        export PATH="$HOME/.cargo/bin:/usr/share/rust/.cargo/bin:$PATH"
+        if ! command -v rustup >/dev/null 2>&1; then
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          export PATH="$HOME/.cargo/bin:$PATH"
+        fi
+        rustup target add aarch64-unknown-linux-musl
+        echo "$(dirname "$(command -v cargo)")" >> "$GITHUB_PATH"
+
+        sudo -E apt-get -qq autoremove --purge
+        sudo -E apt-get -qq clean
+        sudo timedatectl set-timezone "$TARGET_TZ"
+
+        sudo mkdir -p /workdir
+        sudo chown "$USER":"$GROUPS" /workdir
+
+        echo "✅ 编译环境就绪: $(rustc --version) | $(clang --version | head -1)"
+        df -hT / /workdir
