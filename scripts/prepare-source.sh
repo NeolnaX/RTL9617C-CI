@@ -133,11 +133,11 @@ if [ -d "$CI_ROOT/files" ]; then
 fi
 
 {
-  echo "UPSTREAM_SHA=${UPSTREAM_SHA}"
-  echo "UPSTREAM_DATE=${UPSTREAM_DATE}"
-  echo "UPSTREAM_SUBJECT=${UPSTREAM_SUBJECT}"
-  echo "MAOFAN_VER=${MAOFAN_VER}"
-  echo "MAOFAN_SHA=${MAOFAN_SHA}"
-  echo "HONK_VER=${HONK_VER}"
-  echo "HONK_SHA=${HONK_SHA}"
+  printf 'UPSTREAM_SHA=%q\n' "${UPSTREAM_SHA}"
+  printf 'UPSTREAM_DATE=%q\n' "${UPSTREAM_DATE}"
+  printf 'UPSTREAM_SUBJECT=%q\n' "${UPSTREAM_SUBJECT}"
+  printf 'MAOFAN_VER=%q\n' "${MAOFAN_VER}"
+  printf 'MAOFAN_SHA=%q\n' "${MAOFAN_SHA}"
+  printf 'HONK_VER=%q\n' "${HONK_VER}"
+  printf 'HONK_SHA=%q\n' "${HONK_SHA}"
 } > "$META_FILE"
