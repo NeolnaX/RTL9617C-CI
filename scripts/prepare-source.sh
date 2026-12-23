@@ -8,6 +8,8 @@ UPSTREAM_REPO="${UPSTREAM_REPO:-https://github.com/crysister/rtl9617c-immortalwr
 UPSTREAM_REF="${UPSTREAM_REF:-master}"
 MAOFAN_REPO="${MAOFAN_REPO:-https://github.com/huladabang/luci-theme-maofan.git}"
 MAOFAN_REF="${MAOFAN_REF:-main}"
+HONK_REPO="${HONK_REPO:-https://github.com/kenzok8/openwrt-honk.git}"
+HONK_REF="${HONK_REF:-main}"
 META_FILE="${META_FILE:-${RUNNER_TEMP:-/tmp}/source-meta.env}"
 
 echo "=========================================="
@@ -63,6 +65,33 @@ done
 rm -rf "$MAOFAN_TMP"
 echo "✅ MaoFan 已注入: v${MAOFAN_VER} (${MAOFAN_SHA})"
 
+HONK_VER="disabled"
+HONK_SHA="none"
+if [ "${OPT_HONK:-true}" = "true" ]; then
+  echo "=========================================="
+  echo "3.5. 注入 Honk 透明代理核心 + Doona + LuCI"
+  echo "=========================================="
+  HONK_TMP="$(mktemp -d)"
+  git clone --depth 1 --branch "$HONK_REF" "$HONK_REPO" "$HONK_TMP"
+  HONK_SHA="$(git -C "$HONK_TMP" rev-parse --short HEAD)"
+  HONK_VER="$(sed -n 's/^PKG_VERSION:=//p' "$HONK_TMP/honk/Makefile" | head -n 1)"
+  HONK_VER="${HONK_VER:-unknown}"
+
+  mkdir -p "$OPENWRT_DIR/package/honk"
+  for pkg in honk luci-app-honk; do
+    if [ ! -f "$HONK_TMP/${pkg}/Makefile" ]; then
+      echo "::error::openwrt-honk 仓库缺少 ${pkg}/Makefile"
+      rm -rf "$HONK_TMP"
+      exit 1
+    fi
+    rm -rf "$OPENWRT_DIR/package/honk/${pkg}"
+    cp -a "$HONK_TMP/${pkg}" "$OPENWRT_DIR/package/honk/${pkg}"
+    echo "  + package/honk/${pkg}"
+  done
+  rm -rf "$HONK_TMP"
+  echo "✅ Honk 已注入: v${HONK_VER} (${HONK_SHA})"
+fi
+
 echo "=========================================="
 echo "4. 更新并安装 feeds（含 rtl9617c 子模块与 LuCI 补丁）"
 echo "=========================================="
@@ -109,4 +138,6 @@ fi
   echo "UPSTREAM_SUBJECT=${UPSTREAM_SUBJECT}"
   echo "MAOFAN_VER=${MAOFAN_VER}"
   echo "MAOFAN_SHA=${MAOFAN_SHA}"
+  echo "HONK_VER=${HONK_VER}"
+  echo "HONK_SHA=${HONK_SHA}"
 } > "$META_FILE"

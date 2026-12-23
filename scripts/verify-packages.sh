@@ -75,3 +75,25 @@ if [ -f "$OPT_FILE" ] && [ -s "$OPT_FILE" ]; then
   fi
   echo "✅ 可选/额外包校验通过: $(tr '\n' ' ' < "$OPT_FILE")"
 fi
+
+if [ "${OPT_HONK:-true}" = "true" ]; then
+  K_MISS=""
+  for ksym in \
+    CONFIG_KERNEL_DEBUG_INFO_BTF \
+    CONFIG_KERNEL_CGROUPS \
+    CONFIG_KERNEL_CGROUP_BPF \
+    CONFIG_KERNEL_BPF_EVENTS \
+    CONFIG_KERNEL_XDP_SOCKETS \
+    CONFIG_KERNEL_FUNCTION_TRACER \
+    CONFIG_KERNEL_DYNAMIC_FTRACE
+  do
+    if ! grep -q "^${ksym}=y" .config; then
+      K_MISS="$K_MISS $ksym"
+    fi
+  done
+  if [ -n "$K_MISS" ]; then
+    echo "::error::Honk 所需内核 BTF/eBPF 选项在 defconfig 后未生效:${K_MISS}"
+    exit 1
+  fi
+  echo "✅ Honk 内核 BTF / eBPF / Ftrace 选项校验通过"
+fi

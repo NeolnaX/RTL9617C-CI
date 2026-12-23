@@ -85,6 +85,18 @@ if [ "${OPT_RTL9617C_MULTIWAN:-false}" = "true" ]; then
   enable_pkg luci-i18n-rtl9617c-multiwan-zh-cn
 fi
 
+if [ "${OPT_HONK:-true}" = "true" ]; then
+  echo "--- Honk eBPF 透明代理（含 Doona + LuCI）---"
+  enable_pkg honk
+  enable_pkg luci-app-honk
+  enable_pkg kmod-sched-bpf
+  enable_pkg kmod-veth
+  enable_pkg kmod-nft-queue
+  enable_pkg v2ray-geoip
+  enable_pkg v2ray-geosite
+  enable_pkg ucode-mod-socket
+fi
+
 if [ -n "${EXTRA_PACKAGES:-}" ]; then
   echo "--- 额外软件包: ${EXTRA_PACKAGES} ---"
   set -f

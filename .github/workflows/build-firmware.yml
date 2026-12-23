@@ -33,6 +33,16 @@ on:
         required: false
         default: 'main'
         type: string
+      honk:
+        description: '默认集成 Honk（daeuniverse/honk eBPF 透明代理 + Doona + LuCI + 内核 BTF）'
+        required: false
+        default: true
+        type: boolean
+      honk_ref:
+        description: 'kenzok8/openwrt-honk 仓库分支或标签'
+        required: false
+        default: 'main'
+        type: string
       rtl9617c_pon:
         description: 'RTL9617C 组件：PON 光口与认证控制'
         required: false
@@ -102,6 +112,8 @@ env:
   PROFILE: ${{ github.event.inputs.profile || 'all' }}
   UPSTREAM_REF: ${{ github.event.inputs.upstream_ref || 'master' }}
   MAOFAN_REF: ${{ github.event.inputs.maofan_ref || 'main' }}
+  OPT_HONK: ${{ github.event_name == 'workflow_dispatch' && inputs.honk || github.event_name != 'workflow_dispatch' }}
+  HONK_REF: ${{ github.event.inputs.honk_ref || 'main' }}
   OPT_RTL9617C_PON: ${{ github.event_name == 'workflow_dispatch' && inputs.rtl9617c_pon || github.event_name != 'workflow_dispatch' }}
   OPT_RTL9617C_PE: ${{ github.event_name == 'workflow_dispatch' && inputs.rtl9617c_pe || github.event_name != 'workflow_dispatch' }}
   OPT_RTL9617C_QOS_V2: ${{ github.event_name == 'workflow_dispatch' && inputs.rtl9617c_qos_v2 || github.event_name != 'workflow_dispatch' }}
@@ -288,6 +300,7 @@ jobs:
             echo "- **编译机型**：\`${PROFILE}\`"
             echo "- **上游底座**：\`crysister/rtl9617c-immortalwrt@${UPSTREAM_REF}\` (\`${UPSTREAM_SHA}\` - ${UPSTREAM_SUBJECT})"
             echo "- **内置主题**：**MaoFan（猫点饭）** \`v${MAOFAN_VER}\` (\`${MAOFAN_SHA}\`，首次开机默认启用)"
+            echo "- **内置代理**：**Honk (eBPF + Doona + LuCI)** \`${OPT_HONK}\`（\`v${HONK_VER}\` / \`${HONK_SHA}\`，已开启内核 \`DEBUG_INFO_BTF\` / \`CGROUP_BPF\` / \`XDP_SOCKETS\` / \`DYNAMIC_FTRACE\`）"
             echo "- **RTL9617C 套件**：PON=\`${OPT_RTL9617C_PON}\` · PE=\`${OPT_RTL9617C_PE}\` · QoS v2=\`${OPT_RTL9617C_QOS_V2}\` · IPTV v2=\`${OPT_RTL9617C_IPTV_V2}\` · 温度挂件=\`${OPT_RTL9617C_STATUS_TEMP}\` · FXS=\`${OPT_RTL9617C_FXS}\` · FTTR=\`${OPT_RTL9617C_FTTR}\`"
             echo "- **编译时间**：$(date +'%Y-%m-%d %H:%M:%S %Z')"
             echo ""
