@@ -183,25 +183,34 @@ jobs:
         if: env.REUSE_TOOLCHAIN == 'true' && steps.tc_cache.outputs.cache-matched-key != ''
         run: |
           cd "${OPENWRT_DIR}"
+          mkdir -p tmp
+          touch tmp/.build
+
           DIRS="staging_dir/host build_dir/host"
           for d in staging_dir/toolchain-* build_dir/toolchain-*; do
             [ -d "$d" ] && DIRS="$DIRS $d"
           done
 
-          FUT="$(date -d 'now + 6 hours' '+%Y-%m-%d %H:%M:%S')"
+          # 源码/普通文件设为过去 60 秒，戳记设为 now+2s，再等待 3 秒进入正式编译：
+          # 1) 戳记严格晚于刚克隆的源码与 tmp/.build → 命中缓存的 tools/toolchain 跳过重编
+          # 2) 进入编译时当前时间严格晚于所有戳记 → 任何新编工具的 .built 都会触发 Host/Install，不再发生 libtool.m4 漏装
+          PAST="$(date -d 'now - 60 seconds' '+%Y-%m-%d %H:%M:%S')"
+          STAMP_TS="$(date -d 'now + 2 seconds' '+%Y-%m-%d %H:%M:%S')"
+
           find $DIRS -type f \
             ! -path '*/stamp/*' ! -name '.built*' ! -name '.configured*' \
             ! -name '.prepared*' ! -name '.installed*' \
-            -exec touch -h {} + 2>/dev/null || true
+            -exec touch -h -d "$PAST" {} + 2>/dev/null || true
 
           find $DIRS \( -path '*/stamp/*' -o -name '.built*' -o -name '.configured*' \
                -o -name '.prepared*' -o -name '.installed*' \) \
-            -exec touch -h -d "$FUT" {} + 2>/dev/null || true
+            -exec touch -h -d "$STAMP_TS" {} + 2>/dev/null || true
 
           for f in staging_dir/.prepared staging_dir/host/.prepared; do
-            [ -e "$f" ] && touch -h -d "$FUT" "$f"
+            [ -e "$f" ] && touch -h -d "$STAMP_TS" "$f"
           done
-          echo "✅ 工具链缓存戳记已推进至 ${FUT}"
+          sleep 3
+          echo "✅ 工具链缓存戳记已对齐至 ${STAMP_TS}（当前时间已超过戳记）"
 
       - name: 计算 dl 下载缓存 key
         id: dlkey
