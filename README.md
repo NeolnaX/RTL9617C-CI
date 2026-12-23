@@ -7,6 +7,7 @@
 - **源码底座**：跟踪 [`crysister/rtl9617c-immortalwrt`](https://github.com/crysister/rtl9617c-immortalwrt)（`taurus/generic`，Linux 6.18，四核 ARM64 Cortex-A55 + AES）
 - **默认主题与仪表盘**：从源码原生编译集成 [**MaoFan（猫点饭）**](https://github.com/huladabang/luci-theme-maofan) 四件套（`maofan-data`、`luci-app-maofan`、`luci-theme-maofan`、`maofan-stun`），首次开机自动设为默认主题并启动数据采集器
 - **默认集成 Honk eBPF 透明代理**：集成 [`daeuniverse/honk`](https://github.com/daeuniverse/honk)（通过 [`kenzok8/openwrt-honk`](https://github.com/kenzok8/openwrt-honk) 打包 `honk` 核心 + **Doona** Web 界面 + `luci-app-honk` 中文管理页 + `v2ray-geoip`/`v2ray-geosite`），并在 Linux 6.18 内核中默认开启 `CONFIG_KERNEL_DEBUG_INFO_BTF`、`CONFIG_KERNEL_CGROUP_BPF`、`CONFIG_KERNEL_BPF_EVENTS`、`CONFIG_KERNEL_XDP_SOCKETS` 及 `DYNAMIC_FTRACE`，刷完开机即用无需额外安装 `vmlinux-btf` 补丁包
+- **常用网络组件预装**：默认内置 **SmartDNS**（含 LuCI 中文）、**NATMap**（含 LuCI 中文）、WireGuard、UPnP、BBR/CAKE 硬件流控与常用排障工具
 - **RTL9617C 完整硬件套件**：
   - PON 光链路与运营商认证控制（`rtl9617c-pon-control` + `luci-app-rtl9617c-pon`）
   - PE 双核硬件包转发加速（`rtl9617c-pe-offload` + `luci-app-rtl9617c-pe`）

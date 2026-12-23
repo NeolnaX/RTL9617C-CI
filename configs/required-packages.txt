@@ -31,6 +31,12 @@ kmod-wireguard
 wireguard-tools
 luci-proto-wireguard
 luci-app-upnp
+smartdns
+luci-app-smartdns
+luci-i18n-smartdns-zh-cn
+natmap
+luci-app-natmap
+luci-i18n-natmap-zh-cn
 conntrack
 ethtool
 ip-full
