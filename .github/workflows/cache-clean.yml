@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       keep_count:
-        description: '保留最近使用的缓存条数（0 = 全部清空）'
+        description: '每类缓存（工具链 / dl）各保留最近使用的条数（0 = 全部清空）'
         required: true
-        default: '2'
+        default: '1'
         type: string
 
 permissions:
@@ -22,14 +22,21 @@ jobs:
       - name: 清理过期 Actions 缓存
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          KEEP: ${{ github.event.inputs.keep_count || '2' }}
+          KEEP: ${{ github.event.inputs.keep_count || '1' }}
         run: |
           set -euo pipefail
-          echo "当前缓存列表："
+          if ! [[ "$KEEP" =~ ^[0-9]+$ ]]; then
+            echo "::error::keep_count 必须为非负整数，收到: '${KEEP}'"
+            exit 1
+          fi
+
+          echo "当前缓存列表（每类保留最新 ${KEEP} 条）："
           gh cache list --limit 100 || true
 
+          # 按缓存类别（工具链 tc / 源码 dl / 其它）分别保留最新 KEEP 条，
+          # 避免新 dl 缓存把 1.1GB 工具链缓存挤出保留名单
           IDS="$(gh api "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100" \
-            --jq ".actions_caches | sort_by(.last_accessed_at) | reverse | .[${KEEP}:] | .[].id")"
+            --jq ".actions_caches | group_by(if (.key | startswith(\"rtl9617c-tc-\")) then \"tc\" elif (.key | startswith(\"rtl9617c-dl-\")) then \"dl\" else \"other\" end) | map(sort_by(.last_accessed_at) | reverse | .[${KEEP}:]) | flatten | .[].id")"
 
           if [ -z "$IDS" ]; then
             echo "✅ 无需清理"

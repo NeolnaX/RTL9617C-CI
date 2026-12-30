@@ -99,6 +99,7 @@ echo "=========================================="
 
 if [ -f feeds/rtl9617c/.gitmodules ]; then
   (cd feeds/rtl9617c && git submodule update --init --recursive)
+  ./scripts/feeds update -i
 fi
 
 if [ -x feeds/rtl9617c/apply-luci-patches.sh ]; then

@@ -97,3 +97,44 @@ if [ "${OPT_HONK:-true}" = "true" ]; then
   fi
   echo "✅ Honk 内核 BTF / eBPF / Ftrace 选项校验通过"
 fi
+
+# 机型专属 FTTR 包硬校验（对齐上游：防止依赖不满足导致 defconfig 静默剔除）
+if [ "${OPT_RTL9617C_FTTR:-true}" = "true" ]; then
+  case "${PROFILE:-all}" in
+    tianyi_tyfza1_2p5g|tianyi_tyfza1_4ge|tianyi_tyfza1_2p5g_asic|tianyi_tyfza1_4ge_asic|all)
+      FTTR_MISS=""
+      for fp in openwrt-fttr luci-app-fttr kmod-tyfza1-cane-fpga; do
+        if ! grep -qE "^CONFIG_PACKAGE_${fp}=[ym]$" .config; then
+          FTTR_MISS="$FTTR_MISS $fp"
+        fi
+      done
+      if [ -n "$FTTR_MISS" ]; then
+        echo "::error::FTTR 已开启（PROFILE=${PROFILE:-all}），但 defconfig 后缺失包:${FTTR_MISS}"
+        exit 1
+      fi
+      echo "✅ FTTR 机型包校验通过: openwrt-fttr luci-app-fttr kmod-tyfza1-cane-fpga"
+      ;;
+  esac
+fi
+
+# RTL9617C (Taurus) 关键稳定性修复自检（防止退回已知 DSU/ACE/DMA_LSO 或 XG-PON 反压 Bug）
+STAB_WARN=0
+KCFG="target/linux/taurus/config-6.18"
+NI_DMA="target/linux/taurus/files-6.18/drivers/net/ethernet/realtek/rtl9617c/ni/ni_dma.c"
+ITU_PUC="target/linux/taurus/files-6.18/drivers/net/ethernet/realtek/rtl9617c/pon/itu/itu_puc.c"
+
+if [ -f "$KCFG" ] && grep -q '^CONFIG_ARM64_LSE_ATOMICS=y$' "$KCFG"; then
+  echo "::warning::${KCFG} 启用了 CONFIG_ARM64_LSE_ATOMICS=y（可能导致 Taurus DSU 死锁）"
+  STAB_WARN=1
+fi
+if [ -f "$NI_DMA" ] && grep -qE '^bool rtl_ni_ace_rx = true;' "$NI_DMA"; then
+  echo "::warning::${NI_DMA} 仍默认开启 rtl_ni_ace_rx=true（可能导致长时间运行 DSU/DMA_LSO 死锁）"
+  STAB_WARN=1
+fi
+if [ -f "$ITU_PUC" ] && ! grep -q '0x64U << 16' "$ITU_PUC"; then
+  echo "::warning::${ITU_PUC} 未检测到 XG-PON PUC_BPCNTL 修复（0x64U << 16），可能存在上行反压极性反转"
+  STAB_WARN=1
+fi
+if [ "$STAB_WARN" = "0" ]; then
+  echo "✅ RTL9617C 稳定性修复自检通过（非 LSE / non-ACE / XG-PON PUC 反压修复均已包含）"
+fi
